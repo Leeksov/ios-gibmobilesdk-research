@@ -1,35 +1,35 @@
-# Детекторы и реакция
+# Detectors and response
 
-## Путь приложения
+## App path
 
-Два статических пути в коде входа сходятся в `AntifraudManager` (`0x1005F81C8`). Один проходит через `LoginViaMSIPageViewModel` (`0x100228AD4`). Второй вызов виден в `0x100614500`. Менеджер вызывает собственный код проверки (`0x1005F9AE0`), где признаки jailbreak и подключённого отладчика сводятся к одному булеву результату.
+Two static paths in the login code converge on `AntifraudManager` (`0x1005F81C8`). One passes through `LoginViaMSIPageViewModel` (`0x100228AD4`). The second call is visible at `0x100614500`. The manager invokes its own detection code (`0x1005F9AE0`), where jailbreak indicators and an attached debugger are reduced to one Boolean result.
 
-В проверке есть обращения к файловой системе, запрос к UIApplication о возможности открыть URL, проверка контейнера и чтение признака отладки процесса. Некоторые положительные условия возвращают результат раньше, чем достигается проверка отладчика.
+The check accesses the file system, asks UIApplication whether it can open a URL, checks the container, and reads the process debugging flag. Some positive conditions return before the debugger check is reached.
 
-При срабатывании менеджер создаёт задачу с меткой `Jailbreak`. Задача через `AntifraudEventNetworkService` (`0x1005F8824`) создаёт `AntifraudEventRequest` и передаёт его сетевому слою. В пути МСИ после вызова менеджера код продолжает авторизацию. Продолжение задачи обрабатывает и сетевую ошибку. Статически доказана попытка отправки отдельного события при выполнении этой ветки. Отображение предупреждения, блокировка входа и серверное решение из этих путей не следуют.
+On a positive result, the manager creates a task labeled `Jailbreak`. Through `AntifraudEventNetworkService` (`0x1005F8824`), the task creates an `AntifraudEventRequest` and passes it to the network layer. In the MSI path, code continues authentication after calling the manager. The task continuation also handles network errors. Static analysis establishes an attempt to send a separate event when this branch executes. These paths do not establish whether a warning is displayed, login is blocked, or the server takes action.
 
-## Путь Swift внутри GIB
+## Swift path inside GIB
 
-| Механизм | Статическое наблюдение |
+| Mechanism | Static observation |
 |---|---|
-| Jailbreak | Сборщик `0x100B34968` вызывает несколько проверок, агрегирует результаты и сохраняет подробности. |
-| Отладчик | `0x100B2F788` запрашивает состояние текущего процесса через `sysctl` и читает `P_TRACED`. Проверка обнаруживает признак отладки. |
-| Инструменты реверса | `0x100B200EC` собирает отдельную группу результатов от нескольких проверок. |
-| Эмулятор | `0x100B21F74` читает окружение процесса. Результат хранится отдельно в модели. |
-| Целостность и образы | Вызовы через `IntegrityChecker` заполняют поля хешей Mach‑O и списка загруженных библиотек. Точный охват сравнения и трактовка значений сервером не установлены. |
-| Прокси и режимы iOS | Агрегатор вызывает `ProxyChecker` и `ModesChecker`. Модель содержит поля прокси и Lockdown Mode. |
+| Jailbreak | Collector `0x100B34968` invokes several checks, aggregates results, and stores details. |
+| Debugger | `0x100B2F788` queries the current process state through `sysctl` and reads `P_TRACED`. The check detects the debugging flag. |
+| Reverse-engineering tools | `0x100B200EC` collects a separate result group from several checks. |
+| Emulator | `0x100B21F74` reads the process environment. The result is stored separately in the model. |
+| Integrity and images | Calls through `IntegrityChecker` populate Mach-O hash and loaded-library-list fields. The exact comparison scope and server interpretation are not established. |
+| Proxy and iOS modes | The aggregator invokes `ProxyChecker` and `ModesChecker`. The model contains proxy and Lockdown Mode fields. |
 
-Связь с IOSSecuritySuite видна по метаданным этого типа в коде агрегатора, структуре отдельных детекторов и сравнению с [открытым исходником IOSSecuritySuite](https://github.com/securing/IOSSecuritySuite/tree/master/IOSSecuritySuite). Конкретный upstream-коммит не установлен. В бинарнике также есть отдельный Objective‑C путь `DeviceProvider.isRooted → JailbreakChecker.isDeviceJailbroken`. Точка, в которой этот геттер реально вызывается при работе MyTechno, не подтверждена. Его нельзя автоматически приравнять к Swift-пути или к проверке приложения.
+The connection to IOSSecuritySuite is visible in the metadata for that type in the aggregator, the structure of individual detectors, and comparison with the [public IOSSecuritySuite source](https://github.com/securing/IOSSecuritySuite/tree/master/IOSSecuritySuite). The specific upstream commit was not identified. The binary also contains a separate Objective-C path, `DeviceProvider.isRooted → JailbreakChecker.isDeviceJailbroken`. The point at which MyTechno actually invokes this getter was not confirmed. It must not be equated automatically with the Swift path or the app's own check.
 
-## Путь пакета
+## Packet path
 
-1. `SecurityCapability` (`0x100B61038`) собирает результаты в `SecurityModel` и создаёт `GIBPacket`.
-2. При доступном делегате `GIBSwiftManager` (`0x100B46DC0`) преобразует пакет в словарь и вызывает `sendDictionaryFromSwiftWithDictionary:isRepeatData:`.
-3. `MobileSDKService` (`0x100B0D5F8`) создаёт модель пакета для нового словаря и передаёт её в `addData:`.
-4. `PacketNativeSender` ставит модель в очередь. Реализация отправителя проверяет состояние и доступность сети, сериализует данные и формирует запрос. Наличие этой реализации не подтверждает передачу конкретного security-пакета в исследуемой конфигурации.
+1. `SecurityCapability` (`0x100B61038`) collects results into `SecurityModel` and creates a `GIBPacket`.
+2. When a delegate is available, `GIBSwiftManager` (`0x100B46DC0`) converts the packet into a dictionary and calls `sendDictionaryFromSwiftWithDictionary:isRepeatData:`.
+3. `MobileSDKService` (`0x100B0D5F8`) creates a packet model for the new dictionary and passes it to `addData:`.
+4. `PacketNativeSender` queues the model. Its implementation checks state and network availability, serializes the data, and builds a request. The presence of this implementation does not confirm transmission of a particular security packet in the examined configuration.
 
-Swift-метаданные `SecurityModel` перечисляют поля `isJailbreak`, `jailbreak`, `runInEmulator`, `debugged`, `reversed`, `getMachOFileHashValue`, `getMachOFileGIBHashValue`, `findLoadedDylibs`, `isProxied`, `isLockdownMode`. Это имена полей в Swift. Из них нельзя вывести внешний формат запроса без дополнительной проверки сериализации.
+Swift metadata for `SecurityModel` lists `isJailbreak`, `jailbreak`, `runInEmulator`, `debugged`, `reversed`, `getMachOFileHashValue`, `getMachOFileGIBHashValue`, `findLoadedDylibs`, `isProxied`, and `isLockdownMode`. These are Swift field names. The external request format cannot be inferred from them without additional serialization analysis.
 
-## Другие находки и границы
+## Other findings and limits
 
-У `CaptureCapability` есть обработчики скриншота (`0x100B3C780`) и изменения состояния захвата (`0x100B3C824`). Оба пути сходятся в `0x100B3C4CC`, где создаётся отдельный `GIBPacket` со значением `state` и передаётся тому же делегату. Исполнение на устройстве не наблюдалось. Метаданные `FishHookChecker`, `MSHookFunctionChecker` и `RuntimeHookChecker` присутствуют, но их достижимость здесь не установлена. Происхождение меток, события и политика приложения проверялись отдельно для каждого прослеженного пути.
+`CaptureCapability` has handlers for screenshots (`0x100B3C780`) and capture-state changes (`0x100B3C824`). Both paths converge at `0x100B3C4CC`, where a separate `GIBPacket` with a `state` value is created and passed to the same delegate. On-device execution was not observed. Metadata for `FishHookChecker`, `MSHookFunctionChecker`, and `RuntimeHookChecker` is present, but their reachability here is not established. The source of labels, events, and app policy was assessed separately for each traced path.

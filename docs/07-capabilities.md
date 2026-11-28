@@ -1,39 +1,39 @@
-# Возможности SDK и потребители данных
+# SDK capabilities and data consumers
 
-Фабрика Swift-возможностей находится по `0x100B45768`. Имена ниже сверены по Swift-метаданным объектов, которые создают ветки фабрики. Столбец «MyTechno» описывает только то, передаёт ли код приложения соответствующий ID в найденной инициализации или при дальнейшей работе. Для сбора данных могут дополнительно требоваться состояние приложения, делегат, системные разрешения или настройки.
+The Swift capability factory is at `0x100B45768`. The names below were checked against Swift metadata for the objects created by the factory branches. The “MyTechno” column describes only whether app code passes the corresponding ID during identified initialization or later execution. Data collection may also require app state, a delegate, system permissions, or configuration.
 
-| ID | Возможность | MyTechno | Статически подтверждённый путь |
+| ID | Capability | MyTechno | Statically confirmed path |
 |---:|---|---|---|
-| 0 | BatteryStatus | Старт и набор по умолчанию | Наблюдение за состоянием батареи через `UIDevice` и уведомления. Модель доходит до делегата в `0x100B330B4`. |
-| 1 | Cellular | Старт | Чтение данных CoreTelephony и формирование отдельного пакета в `0x100B28E20`. |
-| 2 | Call | Передаёт при старте | Ветка 2 фабрики Swift возвращается без создания объекта. Эффект вызова в других подсистемах не установлен. |
-| 3 | Passcode | Старт и набор по умолчанию | Вызов проверки доступности политики LocalAuthentication и передача результата через `0x100B2A7A0`. Вызов проверки возможности не означает интерактивную аутентификацию. |
-| 4 | WebView | Старт и дополнительные вызовы | Инициализация `WebViewCapability`, зависимость от `SwizzleCapability` и отдельный API регистрации веб-представления. Путь до cookies и запуска JavaScript описан в [разборе WebView](09-webview-behavior.md#webview-инициализация-браузерной-части-sdk). |
-| 5 | Network | Старт | Сбор сетевых признаков, в том числе вызов API CaptiveNetwork, и формирование пакета в `0x100B3C93C`. |
-| 6 | Motion | Включается в дополнительном пути | Регистрирует обновления CoreMotion. Обработчик `0x100B3B638` формирует пакет. |
-| 7 | Swizzle | Старт | Интеграция через Objective‑C runtime, включая замену метода в `0x100B655DC`. |
-| 8 | Location | Старт | Есть менеджер CoreLocation и обработчики разрешения и обновления, а также обработчики foreground, background и таймера. Ветвь `0x100B4EDEC` достигает делегата. Получение координат на устройстве не наблюдалось. |
-| 9 | Audio | Старт | Работа с `AVAudioSession` и уведомлениями. Есть вызов пакетного делегата в `0x100B3DB38`. Наблюдение состояния аудиосессии не подтверждает запись микрофона. |
-| 10 | CloudIdentifier | Старт | Есть обработчик изменения внешнего состояния и работа с сохранёнными значениями. `0x100B38A90` вызывает общий пакетный делегат. |
-| 11 | DeviceStatus | Старт | Наблюдатели состояния приложения и устройства. Данные передаются через `0x100B416D4`. |
-| 12 | Capture | Старт | Уведомления о скриншоте и изменении состояния захвата сходятся в `0x100B3C4CC` и создают пакет. |
-| 13 | Apps | Старт | Читает `LSApplicationQueriesSchemes` из главного бандла (`0x100B278B4`), собирает положительные ответы `canOpenURL` (`0x100B27354`) и формирует пакет в `0x100B276C8`. См. [сравнение с антифродом приложения](08-mytechno-antifraud.md#две-независимые-проверки-url-схем). |
-| 14 | Proxy | Старт | Чтение системной конфигурации через CFNetwork и отдельный пакет в `0x100B55CC4`. |
-| 15 | Keyboard | Старт | Подписка на уведомления интерфейса, включая UIText, и вызов делегата из `0x100B51818`. Модель содержит настройки клавиатуры и текущий режим. См. [разбор клавиатуры](09-webview-behavior.md#клавиатура-конфигурация-и-смена-режима-ввода). |
-| 16 | Behavior | Включается в дополнительном пути | Наблюдатели событий и формирование модели в `0x100B59FD4`. Модели касаний, состояния представления и событий редактирования описаны в [разборе поведения](09-webview-behavior.md#поведение-касания-экран-и-события-редактирования). |
-| 17 | PreventScreenshot | В найденном списке нет | Есть вызовы для включения и снятия защиты от скриншотов. Эффект в MyTechno не наблюдался. |
-| 18 | Security | В найденном списке нет | Собирает jailbreak, отладчик и дополнительные признаки. Подробная цепочка в [разборе детекторов](03-detection.md). |
-| 19 | Advertise | В найденном списке нет | Код обращается к идентификатору рекламы и умеет формировать пакет. Наличие кода не доказывает доступ к идентификатору. |
-| 20 | PortScan | В найденном списке нет | Фабрика создаёт соответствующий тип. В `0x100B3E41C` есть передача результатов делегату. Реальный запуск в MyTechno не подтверждён. |
-| 21 | Динамический провайдер | В найденном списке нет | Фабрика разрешает класс через `NSClassFromString`. Конкретный загруженный провайдер не наблюдался. |
+| 0 | BatteryStatus | Startup and default set | Monitors battery state through `UIDevice` and notifications. The model reaches the delegate at `0x100B330B4`. |
+| 1 | Cellular | Startup | Reads CoreTelephony data and forms a separate packet at `0x100B28E20`. |
+| 2 | Call | Passed at startup | Factory branch 2 returns without creating an object. The effect of this call in other subsystems is unknown. |
+| 3 | Passcode | Startup and default set | Checks LocalAuthentication policy availability and passes the result through `0x100B2A7A0`. A capability check does not imply interactive authentication. |
+| 4 | WebView | Startup and additional calls | Initializes `WebViewCapability`, depends on `SwizzleCapability`, and exposes a separate WebView registration API. The path to cookies and JavaScript execution is described in the [WebView analysis](09-webview-behavior.md#webview-initialization-of-the-sdks-browser-component). |
+| 5 | Network | Startup | Collects network indicators, including a CaptiveNetwork API call, and forms a packet at `0x100B3C93C`. |
+| 6 | Motion | Enabled in an additional path | Registers CoreMotion updates. Handler `0x100B3B638` forms a packet. |
+| 7 | Swizzle | Startup | Objective-C runtime integration, including method replacement at `0x100B655DC`. |
+| 8 | Location | Startup | Has a CoreLocation manager and permission, update, foreground, background, and timer handlers. Branch `0x100B4EDEC` reaches the delegate. On-device coordinate collection was not observed. |
+| 9 | Audio | Startup | Uses `AVAudioSession` and notifications. A packet delegate call exists at `0x100B3DB38`. Audio-session state monitoring does not establish microphone recording. |
+| 10 | CloudIdentifier | Startup | Handles external state changes and stored values. `0x100B38A90` calls the shared packet delegate. |
+| 11 | DeviceStatus | Startup | Observes app and device state. Data passes through `0x100B416D4`. |
+| 12 | Capture | Startup | Screenshot and capture-state notifications converge at `0x100B3C4CC` and create a packet. |
+| 13 | Apps | Startup | Reads `LSApplicationQueriesSchemes` from the main bundle (`0x100B278B4`), collects positive `canOpenURL` results (`0x100B27354`), and forms a packet at `0x100B276C8`. See the [comparison with app antifraud](08-mytechno-antifraud.md#two-independent-url-scheme-checks). |
+| 14 | Proxy | Startup | Reads system configuration through CFNetwork and forms a separate packet at `0x100B55CC4`. |
+| 15 | Keyboard | Startup | Subscribes to UI notifications, including UIText notifications, and calls the delegate from `0x100B51818`. The model contains keyboard settings and current mode. See the [keyboard analysis](09-webview-behavior.md#keyboard-configuration-and-input-mode-changes). |
+| 16 | Behavior | Enabled in an additional path | Observes events and builds a model at `0x100B59FD4`. Touch, view-state, and editing-event models are covered in the [behavior analysis](09-webview-behavior.md#behavior-touches-screen-and-editing-events). |
+| 17 | PreventScreenshot | Absent from identified list | Contains calls to enable and remove screenshot protection. The effect in MyTechno was not observed. |
+| 18 | Security | Absent from identified list | Collects jailbreak, debugger, and additional indicators. The detailed chain is in the [detector analysis](03-detection.md). |
+| 19 | Advertise | Absent from identified list | Code accesses the advertising identifier and can form a packet. Code presence does not prove access to the identifier. |
+| 20 | PortScan | Absent from identified list | The factory creates the corresponding type. `0x100B3E41C` passes results to the delegate. Actual execution in MyTechno is unconfirmed. |
+| 21 | Dynamic provider | Absent from identified list | The factory resolves a class through `NSClassFromString`. The specific loaded provider was not observed. |
 
-## Как воспроизвести вывод о наличии возможности
+## How to reproduce a capability finding
 
-На примере Capture:
+Using Capture as an example:
 
-1. В фабрике найти ветку 12 и переход к инициализатору.
-2. В инициализаторе проверить, что выделяется тип `CaptureCapability`.
-3. Сопоставить зарегистрированные уведомления с обработчиками скриншота и состояния захвата.
-4. Проследить обработчики до `0x100B3C4CC`, структуры `GIBPacket` и передачи делегату.
+1. Find branch 12 in the factory and follow it to the initializer.
+2. Confirm in the initializer that it allocates `CaptureCapability`.
+3. Match registered notifications to the screenshot and capture-state handlers.
+4. Trace those handlers to `0x100B3C4CC`, the `GIBPacket` structure, and delegate delivery.
 
-Так подтверждается статическая связь между входным сигналом и потребителем. Факт передачи конкретного события в рабочей сессии из этой цепочки не следует.
+This establishes a static link from input signal to consumer. It does not establish that a particular event was transmitted during a live session.

@@ -1,57 +1,57 @@
-# Аудит криптографических компонентов
+# Cryptographic component audit
 
-Образец: GIBMobileSdk 2.0.0 (1645) внутри MyTechno. Анализ связывает прямые вызовы системных криптографических API, Objective‑C селекторы и Swift-функции с их потребителями. Архитектурная принадлежность проверялась по вызывающим функциям. Наличие импорта в приложении само по себе не считалось доказательством его использования SDK.
+Sample: GIBMobileSdk 2.0.0 (1645) inside MyTechno. This analysis links direct system cryptographic API calls, Objective-C selectors, and Swift functions to their consumers. Callers were checked to assign architectural ownership. An import in the app was not treated by itself as evidence that the SDK uses it.
 
-## Что защищает каждый тракт
+## What each path protects
 
-| Область | Метод | Подтверждённый потребитель и граница |
+| Area | Method | Confirmed consumer and boundary |
 |---|---|---|
-| Диагностические журналы | AES-GCM | `LogDataFormer → AESGCMEncryptor → IAGAesGcm`. Блочная операция AES вызывает `CCCrypt`. Генерация случайных данных в шифраторе идёт через `SecRandomCopyBytes`. `NativeLogsHandler` отправляет журналы отдельно от основного пакета. |
-| Материал для шифратора журналов | Локальная конфигурация SDK и `Obfuscator` | Инициализатор `AESGCMEncryptor` получает материал из компонента настроек SDK и передаёт его через метод `reveal:`. Вызов Keychain в этом инициализаторе не наблюдался. |
-| Атрибуты логина | SHA‑1 и условное RSA‑шифрование | `Settings.setLogin:error:` строит хешированный атрибут и, при наличии ключа, вызывает шифрование через `SecKeyEncrypt`. Есть отдельный Swift-адаптер `RSAUtils`, также использующий Security.framework. В MyTechno подтверждён вызов API установки логина. Фактическое наличие ключа для каждой сессии не установлено. |
-| Cookie-путь GIB | `Obfuscator` и SHA‑1 | `MobileSDKService.getCookies` использует отдельный источник обфусцированного материала и вызов `CC_SHA1`. Это отдельный путь от AES-GCM журналов. Интерпретация поля принимающей стороной не установлена. |
-| Измерения и отпечатки | SHA‑256 | Есть прямые вызовы в `FPCryptoSHA256`, функции `IntegrityChecker` и вспомогательном хешировании SDK. Дайджест сам по себе не устанавливает наличие подписи или доверенного измерения. |
-| Идентификаторы | Keychain | `DeviceProvider` и `InterteamGIBIDProvider` используют `SecItem*` при чтении и сохранении идентификаторов. Эти вызовы относятся к данным идентификации. Они не подтверждают выдачу ключа шифратору журналов. |
-| TLS | Системная проверка доверия и условный pinning | `URLSessionWithPinningDelegate` спрашивает, требуется ли отдельная проверка. Условие зависит от конфигурации публичных ключей. В проверяющей ветке `PinningService` вызывает `SecTrustEvaluateWithError`, извлекает публичные ключи сертификатов и сверяет их с настройками. Действующая конфигурация сессии в статике не установлена. |
-| Основной пакет | JSON, Base64 и CRC32 | `Mangler` упаковывает уже сформированный JSON. Отдельные поля JSON могут быть обработаны ранее, например атрибуты логина. `Mangler` не выполняет шифрование всего тела. |
+| Diagnostic logs | AES-GCM | `LogDataFormer → AESGCMEncryptor → IAGAesGcm`. The AES block operation calls `CCCrypt`. Random-data generation in the encryptor uses `SecRandomCopyBytes`. `NativeLogsHandler` sends logs separately from the main packet. |
+| Material for the log encryptor | Local SDK configuration and `Obfuscator` | The `AESGCMEncryptor` initializer obtains material from the SDK settings component and passes it through `reveal:`. No Keychain call was observed in this initializer. |
+| Login attributes | SHA-1 and conditional RSA encryption | `Settings.setLogin:error:` builds a hashed attribute and, if a key exists, encrypts it through `SecKeyEncrypt`. A separate Swift adapter, `RSAUtils`, also uses Security.framework. The MyTechno call to the login-setting API is confirmed. Whether a key is available in each session is unknown. |
+| GIB cookie path | `Obfuscator` and SHA-1 | `MobileSDKService.getCookies` uses a separate source of obfuscated material and calls `CC_SHA1`. This path is separate from AES-GCM logs. The receiving side's interpretation of the field is unknown. |
+| Measurements and fingerprints | SHA-256 | Direct calls occur in `FPCryptoSHA256`, `IntegrityChecker` functions, and auxiliary SDK hashing. A digest alone does not establish a signature or trusted measurement. |
+| Identifiers | Keychain | `DeviceProvider` and `InterteamGIBIDProvider` use `SecItem*` to read and save identifiers. These calls concern identity data. They do not establish delivery of a key to the log encryptor. |
+| TLS | System trust evaluation and conditional pinning | `URLSessionWithPinningDelegate` asks whether an additional check is required. The condition depends on public-key configuration. In the checking branch, `PinningService` calls `SecTrustEvaluateWithError`, extracts certificate public keys, and compares them with settings. Active session configuration was not established statically. |
+| Main packet | JSON, Base64, and CRC32 | `Mangler` wraps already-formed JSON. Individual JSON fields may have been processed earlier, such as login attributes. `Mangler` does not encrypt the entire body. |
 
-## Источники ключевого материала и конфигурации
+## Key-material and configuration sources
 
-Дополнительно проверены вызывающие функции для Objective‑C сеттеров, ссылки на API Security.framework и список файлов IPA. Классификация ниже относится к GIBMobileSdk в MyTechno, а не ко всем библиотекам приложения.
+Callers of Objective-C setters, Security.framework API references, and the IPA file list were also examined. The classification below concerns GIBMobileSdk in MyTechno, not every app library.
 
-| Источник | Что подтверждено | Что остаётся неизвестным |
+| Source | Confirmed | Unknown |
 |---|---|---|
-| Симметричный материал журналов | Инициализатор `AESGCMEncryptor` получает его из встроенного компонента настроек. Он используется диагностическим трактом. | Значение и возможность ротации по релизам не исследовались. |
-| Материал для cookie-пути | Отдельный вызов настроек ведёт в `MobileSDKService.getCookies`. Связь вызова с обработкой cookies подтверждена. | Протокольное назначение материала на сервере не установлено. |
-| Публичный RSA-ключ атрибута логина | API `setPubKey:error:` передаёт публичный ключ в `Settings.setPublicKey:error:`, где объект ключа импортируется для использования Security.framework. | Прямой вызов этого сеттера из кода MyTechno не найден. Наличие рабочей настройки для отдельных сессий не подтверждено. |
-| Публичные ключи для TLS pinning | `PinningService` использует отдельный список публичных ключей. Этот список и ключ RSA для атрибута логина имеют разные точки настройки и потребителей. | Прямой вызов публичных сеттеров pinning из кода MyTechno не найден. Активные пины при соединении не наблюдались. |
-| Записи Keychain | В проверенных путях GIB операции Keychain читают и сохраняют идентификаторы устройства и SDK. | Содержимое Keychain устройства и другие потребители не исследовались. |
+| Symmetric material for logs | The `AESGCMEncryptor` initializer obtains it from a built-in settings component. The diagnostic path uses it. | Its value and whether it rotates between releases were not investigated. |
+| Material for the cookie path | A separate settings call leads to `MobileSDKService.getCookies`. Its connection to cookie processing is confirmed. | Its server-side protocol purpose is unknown. |
+| Public RSA key for login attribute | `setPubKey:error:` passes a public key to `Settings.setPublicKey:error:`, where the key object is imported for use by Security.framework. | No direct call to this setter was found in MyTechno code. A working setting for individual sessions is unconfirmed. |
+| Public keys for TLS pinning | `PinningService` uses a separate list of public keys. This list and the login-attribute RSA key have different configuration points and consumers. | No direct calls to the public pinning setters were found in MyTechno code. Active pins during a connection were not observed. |
+| Keychain records | In the examined GIB paths, Keychain operations read and save device and SDK identifiers. | The device's Keychain contents and other consumers were not investigated. |
 
-В IPA нет файлов с распространёнными расширениями сертификатов и контейнеров ключей (`.cer`, `.der`, `.pem`, `.p12`, `.pfx`, `.key` и рядом других). Это проверка имён файлов. Материал может входить в бинарник или поступать во время работы.
+The IPA has no files with common certificate or key-container extensions (`.cer`, `.der`, `.pem`, `.p12`, `.pfx`, `.key`, and several others). This is a filename check. Material could be embedded in the binary or supplied at runtime.
 
-## Сверка публичных сертификатов
+## Public-certificate check
 
-В дополнение к проверке расширений просмотрены небольшие отдельные записи IPA по сигнатурам PEM и DER X.509. Отдельных сертификатов, которые можно было бы подтвердить как X.509, в этом проходе не обнаружено. Поиск охватывал отдельные файлы размером до 64 КиБ. Сертификаты внутри бинарника или ресурсного контейнера и данные, поступающие при соединении, остаются за пределами этой проверки.
+In addition to the extension check, small standalone IPA entries were examined for PEM and DER X.509 signatures. This pass found no separate certificate that could be confirmed as X.509. The search covered standalone files up to 64 KiB. Certificates embedded in a binary or resource container, and data received during a connection, were outside this check.
 
-В основном бинарнике есть несколько вызовов `SecCertificateCreateWithData`. Один из них (`0x1009CF1E4`) читает ресурс из главного пакета приложения и пытается создать объект сертификата. Наличие этого загрузчика не доказывает наличие ресурса в конкретном IPA. Прослеженная проверка GIB (`0x100B1AC08`) получает сертификаты из объекта TLS trust соединения и сравнивает публичные ключи с отдельным списком пинов. Переход от локального загрузчика к настройке этого списка не подтверждён.
+The main binary has several calls to `SecCertificateCreateWithData`. One (`0x1009CF1E4`) reads a resource from the app's main bundle and attempts to create a certificate object. This loader's presence does not prove that the resource exists in the specific IPA. The traced GIB check (`0x100B1AC08`) obtains certificates from the connection's TLS trust object and compares public keys against a separate pin list. A path from the local loader to that list's configuration was not confirmed.
 
-## Что известно о white-box
+## What is known about white-box cryptography
 
-Для двух прослеженных путей шифрования установлен конкретный примитив. AES для журналов вызывает CommonCrypto, а RSA для атрибутов логина вызывает Security.framework. Декомпиляция AES-GCM показывает отдельные операции счётчика и аутентификации, но блочную функцию выполняет `CCCrypt`. Это позволяет классифицировать **используемый здесь AES-тракт**.
+A specific primitive was established for two traced encryption paths. Log AES calls CommonCrypto, while RSA for login attributes calls Security.framework. The AES-GCM decompilation shows separate counter and authentication operations, but `CCCrypt` performs the block function. This supports classification of **the AES path used here**.
 
-Отдельный `Obfuscator` подтверждён как промежуточный этап при загрузке материала. Связи между ним и самостоятельной white-box реализацией AES в прослеженных вызовах не найдено. Аудит прямых импортов и символов не исключает другой код с косвенной диспетчеризацией. Утверждение об отсутствии white-box во всём Mach‑O остаётся непроверенным.
+A separate `Obfuscator` is confirmed as an intermediate step when loading material. No link to an independent white-box AES implementation was found in the traced calls. An audit of direct imports and symbols cannot rule out other code using indirect dispatch. A claim that white-box cryptography is absent from the entire Mach-O remains unverified.
 
-## Доказательства в IDA
+## Evidence in IDA
 
-| Адрес | Проверяемый факт |
+| Address | Fact to verify |
 |---|---|
-| `0x100B1996C` | Инициализация шифратора журналов и получение материала через настройки SDK |
-| `0x100B19A34`, `0x100B046BC`, `0x100B050C0` | AES-GCM, генерация случайных данных и делегирование блочного AES CommonCrypto |
-| `0x100B13F08`, `0x100B133EC`, `0x100B232A8` | Условная обработка логина и адаптеры RSA |
-| `0x100B1401C` | Хеширование атрибута логина |
-| `0x100B0D03C`, `0x100B152FC` | Обработка cookies и хеширование в компоненте обфускации |
-| `0x100B4BC70`, `0x100B65044` | Два разных потребителя `CC_SHA256` |
-| `0x100B1ABB4`, `0x100B1AC08` | Условие и реализация проверки TLS |
-| `0x100B1A7A0`, `0x100B1C2A4` | Чтение идентификаторов из Keychain |
+| `0x100B1996C` | Log-encryptor initialization and material retrieval through SDK settings |
+| `0x100B19A34`, `0x100B046BC`, `0x100B050C0` | AES-GCM, random-data generation, and delegation of the AES block operation to CommonCrypto |
+| `0x100B13F08`, `0x100B133EC`, `0x100B232A8` | Conditional login processing and RSA adapters |
+| `0x100B1401C` | Login-attribute hashing |
+| `0x100B0D03C`, `0x100B152FC` | Cookie processing and hashing in the obfuscation component |
+| `0x100B4BC70`, `0x100B65044` | Two distinct consumers of `CC_SHA256` |
+| `0x100B1ABB4`, `0x100B1AC08` | TLS-check condition and implementation |
+| `0x100B1A7A0`, `0x100B1C2A4` | Reading identifiers from Keychain |
 
-Пример чтения доказательств: цепочка от `Settings.setLogin:error:` до `SecKeyEncrypt` показывает обработку отдельного значения до сборки пакета. Цепочка от `sq_sendFromPktQueue` до `Mangler` показывает упаковку всего тела. Наличие RSA в первой цепочке не переносит RSA на вторую.
+Evidence example: the chain from `Settings.setLogin:error:` to `SecKeyEncrypt` shows processing of one value before packet construction. The chain from `sq_sendFromPktQueue` to `Mangler` shows wrapping of the whole body. RSA in the first chain does not extend RSA to the second.

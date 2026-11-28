@@ -1,54 +1,54 @@
-# WebView, клавиатура, поведение и проверки хуков
+# WebView, keyboard, behavior, and hook checks
 
-Образец: MyTechno 2.17.2 (8), GIBMobileSdk 2.0.0 (1645). Ниже описана статически подтверждённая связь входных событий и потребителей. Поле модели и наличие ветки в коде сами по себе не доказывают отправку значения в рабочей сессии.
+Sample: MyTechno 2.17.2 (8), GIBMobileSdk 2.0.0 (1645). This section describes statically confirmed links between input events and consumers. A model field or code branch alone does not prove that a value was sent in a live session.
 
-## WebView: инициализация браузерной части SDK
+## WebView: initialization of the SDK's browser component
 
-В SDK есть два входа в инициализацию. Публичный `GIBMobileSDK.initAppWebView:` передаёт объект сервису. Путь в этой сборке также доступен из обработчика GIB для появления контроллера. Он передаёт контроллер в `WebViewCapability`, который обходит иерархию представлений и находит веб-представления. Настройка возможности из приложения подтверждена, отдельный прямой вызов публичного `initAppWebView:` из кода MyTechno не найден.
+The SDK has two entry points for initialization. Public `GIBMobileSDK.initAppWebView:` passes an object to the service. In this build, a GIB controller-appearance handler can also reach the path. It passes the controller to `WebViewCapability`, which traverses the view hierarchy to find WebViews. App-side capability configuration is confirmed, but no separate direct call to public `initAppWebView:` was found in MyTechno code.
 
-| Этап | Что подтверждено в IDA |
+| Stage | Confirmed in IDA |
 |---|---|
-| Появление контроллера | `0x100B5789C` вызывает исходное поведение контроллера и передаёт его обработчикам Behavior и WebView. |
-| Поиск и обработка WKWebView | `0x100B31F70` обходит дочерние представления и вызывает делегат инициализации. `0x100B32124` оборачивает прежний navigation delegate. |
-| Завершение навигации | `0x100B52860` вызывает инициализацию через сервис и пересылает `didFinishNavigation` исходному делегату, если тот поддерживает метод. |
-| Связь с нативной сессией | `0x100B0C7DC` использует данные сессии и переносит cookies в хранилище веб-представления. |
-| Выполнение JavaScript | После подготовки cookies вызывается `evaluateJavaScriptOnWebView:` (`0x100B0CDD4`). Для исполнения используется сформированный SDK фрагмент JavaScript. В прослеженной ветке callback передаёт ошибку в диагностический журнал. |
+| Controller appearance | `0x100B5789C` invokes the controller's original behavior and passes it to Behavior and WebView handlers. |
+| WKWebView discovery and handling | `0x100B31F70` traverses child views and calls the initialization delegate. `0x100B32124` wraps the previous navigation delegate. |
+| Navigation completion | `0x100B52860` initializes through the service and forwards `didFinishNavigation` to the original delegate if it implements the method. |
+| Native-session link | `0x100B0C7DC` uses session data and transfers cookies into the WebView store. |
+| JavaScript execution | After cookie preparation, `evaluateJavaScriptOnWebView:` (`0x100B0CDD4`) is called. The SDK-generated JavaScript snippet is executed. In the traced branch, the callback passes errors to the diagnostic log. |
 
-В `GIBStrings.fpJSSnippet` (`0x100B05868`) нативный код подставляет в шаблон параметры клиента и адрес сервиса, настройки cookies и хранилища атрибутов, а также публичный параметр RSA. Шаблон содержит обращение к `webkit.messageHandlers`. В `0x100B0C7DC` сервис регистрирует обработчик, а в `0x100B0CF84` читает имя и тело сообщения и в предусмотренной ветке публикует локальное уведомление. Нативная отправка полного тела сообщения из этого обработчика не обнаружена.
+In `GIBStrings.fpJSSnippet` (`0x100B05868`), native code inserts customer and service-address parameters, cookie and attribute-store settings, and a public RSA parameter into a template. The template references `webkit.messageHandlers`. At `0x100B0C7DC`, the service registers a handler; at `0x100B0CF84`, it reads the message name and body and posts a local notification in the designated branch. Native transmission of the entire message body from this handler was not found.
 
-Это подтверждает обмен между нативной частью SDK и WebView. Состав данных, которые собирает браузерная часть за пределами этого моста, и её сетевой обмен внутри страницы не наблюдались.
+This confirms communication between the SDK's native code and the WebView. The data collected by browser-side code beyond this bridge, and its in-page network traffic, were not observed.
 
-## Клавиатура: конфигурация и смена режима ввода
+## Keyboard: configuration and input-mode changes
 
-`KeyboardCapability` (`0x100B51650`) наблюдает за выходом приложения на передний план и `UITextInputCurrentInputModeDidChangeNotification`. Это два разных потока:
+`KeyboardCapability` (`0x100B51650`) observes app foregrounding and `UITextInputCurrentInputModeDidChangeNotification`. These are two separate flows:
 
-- `0x100B51818` читает настройки через `UserDefaults`, сравнивает их с предыдущей моделью и передаёт сформированный `GIBPacket` делегату. В Swift-метаданных `KeyboardModel` (`0x10140AA20`) есть `appleKeyboards`, `applePasscodeKeyboards` и `currentKeyboard`.
-- Изменение режима ввода обрабатывает отдельный асинхронный путь. `0x100B51FDC` использует `UITextInputMode`, формирует событие текущего режима с временным полем и передаёт пакет тому же делегату.
+- `0x100B51818` reads settings through `UserDefaults`, compares them with the previous model, and passes the resulting `GIBPacket` to the delegate. Swift metadata for `KeyboardModel` (`0x10140AA20`) includes `appleKeyboards`, `applePasscodeKeyboards`, and `currentKeyboard`.
+- A separate asynchronous path handles input-mode changes. `0x100B51FDC` uses `UITextInputMode`, forms a current-mode event with a time field, and passes the packet to the same delegate.
 
-В этих двух цепочках прослежены сведения о настройках и режиме клавиатуры. Чтение набранного текста или кода блокировки в этих ветках не подтверждено. Отдельные уведомления об изменении текстового поля принадлежат поведенческому модулю.
+These two chains trace keyboard settings and input-mode information. Reading typed text or a device passcode is not confirmed in these branches. Separate text-field-change notifications belong to the behavior module.
 
-## Поведение: касания, экран и события редактирования
+## Behavior: touches, screen, and editing events
 
-`BehaviorCapability` связывает события взаимодействия с контроллером и представлением. В сборке есть подписки на начало и конец редактирования и изменения поля, приём данных о касаниях, взаимодействие с CoreMotion и постановка передачи по таймеру. При уходе приложения в фон или завершении предусмотрена отдельная ветка немедленной отправки.
+`BehaviorCapability` associates interaction events with controllers and views. This build subscribes to editing start, editing end, and field changes; receives touch data; interacts with CoreMotion; and schedules transmission with a timer. A separate immediate-send branch exists when the app enters the background or terminates.
 
-| Категория | Подтверждённая структура или передача |
+| Category | Confirmed structure or transfer |
 |---|---|
-| Экран и элемент | `BehaviorActivityModel` связывает контроллер, страницу, элемент и данные. В `BehaviorElementModel` есть тип представления, геометрия и свойства его состояния. Метаданные отражают возможные поля, состав конкретного payload не наблюдался. |
-| Касания | `0x100B5AB28` обращается к `BehaviorTouchModel`. Модель содержит координаты, время и поля изменений. Набор значений конкретного жеста в сети не наблюдался. |
-| Изменение текстового поля | `textDidChangeNotification:` вызывает `0x100B5B90C`. Там создаётся либо обновляется `BehaviorValueChangeModel`. Поле `t` заполняется временем. В этой ветке не прослежен перенос содержимого текста в модель события. |
-| Движение и датчики | `BehaviorSensorModel` содержит тип датчика, последовательность, число наблюдений и среднюю задержку. Наличие полей не подтверждает доступ к физическим датчикам в конкретном сеансе. |
-| Отправка | `0x100B59FD4` формирует `GIBPacket` и вызывает делегат. Быстрый вызов из `immediatelySend` (`0x100B5B628`) приходит в ту же функцию. |
+| Screen and element | `BehaviorActivityModel` associates controller, page, element, and data. `BehaviorElementModel` contains view type, geometry, and state properties. Metadata reflects possible fields; a particular payload's contents were not observed. |
+| Touches | `0x100B5AB28` accesses `BehaviorTouchModel`. The model contains coordinates, time, and change fields. The values for a particular gesture were not observed on the network. |
+| Text-field change | `textDidChangeNotification:` calls `0x100B5B90C`, which creates or updates `BehaviorValueChangeModel`. The `t` field receives a timestamp. This branch was not traced transferring text content into the event model. |
+| Motion and sensors | `BehaviorSensorModel` contains sensor type, sequence, observation count, and average latency. Field presence does not confirm access to physical sensors during a particular session. |
+| Sending | `0x100B59FD4` forms a `GIBPacket` and calls the delegate. The fast call from `immediatelySend` (`0x100B5B628`) reaches the same function. |
 
-Отдельные выводы о строках ввода, микрофоне и содержимом страниц требуют дополнительных доказательств. Срабатывание подписки на событие само по себе не показывает, какие данные переданы.
+Separate claims about input strings, microphone access, and page contents require more evidence. A subscription firing does not by itself show which data was transferred.
 
-## FishHook, MSHookFunction и RuntimeHook
+## FishHook, MSHookFunction, and RuntimeHook
 
-В образе присутствуют Swift-имена трёх типов, их дескрипторы и функции доступа к метаданным. Проверенные ссылки с имён ведут к дескрипторам. Для функций доступа к метаданным этих типов в IDA видна связь с дескрипторами, но прямые вызовы из прослеженных путей запуска и агрегации не найдены.
+The image contains Swift names, descriptors, and metadata-access functions for these three types. Examined name references lead to descriptors. In IDA, the metadata-access functions link to their descriptors, but no direct calls were found from the traced startup and aggregation paths.
 
-В SDK также есть подтверждённая замена метода через Objective‑C runtime, используемая для обработки событий интерфейса. Атрибутировать этот вызов одному из трёх проверяющих типов оснований нет. Проверки инструментов реверса из `SecurityCapability` подтверждены отдельно в [разборе детекторов](03-detection.md).
+The SDK also has a confirmed method replacement through the Objective-C runtime, used to handle UI events. There is no basis to attribute that call to one of the three checking types. Reverse-engineering tool checks in `SecurityCapability` are confirmed separately in the [detector analysis](03-detection.md).
 
-## Как читать результат
+## How to interpret these findings
 
-- **Клавиатура:** поле `currentKeyboard` плюс цепочка до делегата подтверждают вид собираемого сигнала. Они не подтверждают чтение вводимой строки.
-- **WebView:** вызов `evaluateJavaScript` подтверждает точку исполнения браузерной части. Из него нельзя вывести список данных, которые страница отправила на сервер.
-- **Проверки хуков:** имя класса подтверждает наличие метаданных. Для вывода об исполнении требуется вызывающий путь или наблюдение на устройстве.
+- **Keyboard:** The `currentKeyboard` field plus the delegate chain establishes the type of signal collected. It does not establish that an input string is read.
+- **WebView:** The `evaluateJavaScript` call establishes where browser-side code executes. It does not reveal the list of data that the page sends to a server.
+- **Hook checks:** A class name establishes that metadata exists. An execution claim requires a caller path or on-device observation.

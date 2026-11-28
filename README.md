@@ -1,28 +1,28 @@
 # iOS GIBMobileSdk Research
 
-Статический разбор GIBMobileSdk 2.0.0 (1645) в MyTechno для iOS. Основной образ — `ios_technobank` ARM64 из MyTechno 2.17.2, сборка приложения 8. Анализ выполнен в IDA Pro 9.5 после завершения автоанализа.
+Static analysis of GIBMobileSdk 2.0.0 (1645) in MyTechno for iOS. The primary image is the ARM64 `ios_technobank` binary from MyTechno 2.17.2, app build 8. The analysis was performed in IDA Pro 9.5 after autoanalysis completed.
 
-**Главный результат.** При запуске MyTechno вызывает `GIBMobileSDK.run`. Swift-проверки jailbreak и отладчика входят в `SecurityCapability`, но ID 18 отсутствует и в исходном наборе возможностей менеджера, и в проверенных вызовах включения из приложения. При входе MyTechno вызывает собственный `JailbreakDetectorManager`. Его общий результат при срабатывании превращается в антифрод-событие `Jailbreak`, даже когда сигнал пришёл от проверки отладчика.
+**Main finding.** MyTechno calls `GIBMobileSDK.run` at startup. Swift jailbreak and debugger checks are part of `SecurityCapability`, but ID 18 is absent both from the manager's initial capability set and from the examined capability-enabling calls in the app. During login, MyTechno invokes its own `JailbreakDetectorManager`. A positive result from its combined check becomes a `Jailbreak` antifraud event, even when the signal came from the debugger check.
 
-| Раздел | Содержание |
+| Section | Contents |
 |---|---|
-| [Образцы и версии](docs/01-samples.md) | Идентификация бинарников, статическая и динамическая компоновка, сравнение сборок |
-| [Архитектура и жизненный цикл](docs/02-architecture.md) | Запуск и остановка SDK, конфигурация, возможности, граница SDK и приложения |
-| [Детекторы и реакция](docs/03-detection.md) | Jailbreak, отладчик, вспомогательные сигналы, модель безопасности и путь телеметрии |
-| [Проверка выводов и примеры](docs/04-verification.md) | Якоря в IDA, примеры интерпретации результатов, границы доказательств |
-| [Отправка и криптография](docs/05-transport.md) | HTTP, очередь и ответы, разделение обычной телеметрии и журналов AES-GCM, статус white-box |
-| [Криптографические компоненты](docs/06-crypto.md) | AES-GCM, RSA, хеширование, Keychain, TLS и границы вывода о white-box |
-| [Карта возможностей](docs/07-capabilities.md) | Ветки фабрики 0–21, включение из MyTechno и потребители данных |
-| [Антифрод MyTechno](docs/08-mytechno-antifraud.md) | Сигналы приложения, экранные интервалы, проверка приложений и границы сетевого вывода |
-| [WebView и данные взаимодействия](docs/09-webview-behavior.md) | Cookies и JavaScript, режим клавиатуры, касания и события UI, статус проверок хуков |
-| [Данные устройства](docs/10-device-data.md) | Профиль системы, идентификаторы, Keychain, сеть, геолокация, датчики и разрешения |
+| [Samples and versions](docs/01-samples.md) | Binary identification, static and dynamic linking, build comparison |
+| [Architecture and lifecycle](docs/02-architecture.md) | SDK startup and shutdown, configuration, capabilities, SDK/app boundary |
+| [Detectors and response](docs/03-detection.md) | Jailbreak, debugger, auxiliary signals, security model, telemetry path |
+| [Verification and examples](docs/04-verification.md) | IDA anchors, examples of result interpretation, evidence limits |
+| [Transport and cryptography](docs/05-transport.md) | HTTP, queue and responses, ordinary telemetry versus AES-GCM logs, white-box status |
+| [Cryptographic components](docs/06-crypto.md) | AES-GCM, RSA, hashing, Keychain, TLS, and limits of white-box conclusions |
+| [Capability map](docs/07-capabilities.md) | Factory branches 0–21, MyTechno enablement, and data consumers |
+| [MyTechno antifraud](docs/08-mytechno-antifraud.md) | App signals, screen intervals, app checks, and limits of network conclusions |
+| [WebView and interaction data](docs/09-webview-behavior.md) | Cookies and JavaScript, keyboard mode, touches and UI events, hook-check status |
+| [Device data](docs/10-device-data.md) | System profile, identifiers, Keychain, network, location, sensors, and permissions |
 
-## Как сверить свой образец
+## Verify your sample
 
 ```sh
 python3 tools/inventory.py /path/to/MyTechno.ipa /path/to/StatusBank.ipa
 ```
 
-Скрипт читает архивы локально и выводит версии, размеры и SHA‑256. Для фреймворка GIB он также выводит размер и SHA‑256 секции `__TEXT,__text` в тонком ARM64 Mach‑O. Для MyTechno ожидается версия SDK `2.0.0`, сборка `1645` и нулевой размер этой секции во вложенном фреймворке.
+The script reads archives locally and prints versions, sizes, and SHA-256 hashes. For the GIB framework, it also prints the size and SHA-256 of the `__TEXT,__text` section in the thin ARM64 Mach-O. For MyTechno, the expected SDK version is `2.0.0`, build `1645`, and that section in the embedded framework is expected to have zero length.
 
-Материалы описывают статические пути в конкретных образцах. Для текущей политики сервера, частоты срабатываний и поведения на устройстве нужны отдельные наблюдения.
+These materials describe static paths in specific samples. Current server policy, detection frequency, and on-device behavior require separate observations.

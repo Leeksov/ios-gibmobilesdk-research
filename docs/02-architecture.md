@@ -1,39 +1,39 @@
-# Архитектура и жизненный цикл
+# Architecture and lifecycle
 
 ```mermaid
 flowchart TD
-  A["AppDelegate: запуск приложения"] --> B["AppController: задача GibManager"]
+  A["AppDelegate: app launch"] --> B["AppController: GibManager task"]
   B --> C["GIBMobileSDK.run"]
-  C --> D["GIBSwiftManager: возможности"]
-  C --> E["MobileSDKService: сессия и отправитель"]
-  D --> F["SecurityCapability: если включена"]
-  F --> G["SecurityModel и GIBPacket"]
+  C --> D["GIBSwiftManager: capabilities"]
+  C --> E["MobileSDKService: session and sender"]
+  D --> F["SecurityCapability: if enabled"]
+  F --> G["SecurityModel and GIBPacket"]
   G --> E
-  E --> H["PacketNativeSender: очередь и HTTP"]
-  I["Вход: МСИ или второй путь"] --> J["AntifraudManager"]
+  E --> H["PacketNativeSender: queue and HTTP"]
+  I["Login: MSI or second path"] --> J["AntifraudManager"]
   J --> K["JailbreakDetectorManager"]
-  K -->|"Срабатывание"| L["AntifraudEventRequest"]
+  K -->|"Positive result"| L["AntifraudEventRequest"]
 ```
 
-## Как MyTechno запускает SDK
+## How MyTechno starts the SDK
 
-`application:didFinishLaunchingWithOptions:` вызывает инициализацию `AppController`. Тот создаёт Swift-задачу, которая через `GibManager` приходит к `0x1006437A0`. Код выбирает конфигурацию окружения приложения, передаёт SDK идентификатор клиента и целевой URL, включает набор возможностей и вызывает `+[GIBMobileSDK run:]`. При успехе приложение регистрирует слушатель сессии. Обратные вызовы `sessionDidOpenWithID:` и `sessionDidGetId:` возобновляют ожидающую Swift-задачу через `CheckedContinuation.resume(returning:)`. Это подтверждает интеграцию с жизненным циклом сессии. При завершении приложения `AppDelegate` вызывает `GIBMobileSDK.stop`.
+`application:didFinishLaunchingWithOptions:` initializes `AppController`. It creates a Swift task that reaches `0x1006437A0` through `GibManager`. The code selects the app environment configuration, passes a customer ID and target URL to the SDK, enables a set of capabilities, and calls `+[GIBMobileSDK run:]`. On success, the app registers a session listener. The `sessionDidOpenWithID:` and `sessionDidGetId:` callbacks resume the waiting Swift task through `CheckedContinuation.resume(returning:)`. This confirms integration with the session lifecycle. When the app terminates, `AppDelegate` calls `GIBMobileSDK.stop`.
 
-В бинарнике также есть альтернативный инициализатор SDK, который ищет в главном пакете `GIB.plist` и читает флаг `isAutoRun`. В исследованном IPA такого файла нет. Подтверждённый путь запуска проходит через `GibManager`.
+The binary also contains an alternative SDK initializer that looks for `GIB.plist` in the main bundle and reads the `isAutoRun` flag. This file is absent from the examined IPA. The confirmed startup path goes through `GibManager`.
 
-## Что запускается внутри SDK
+## What starts inside the SDK
 
-`GIBMobileSDK.run` проверяет наличие основных настроек, вызывает `GIBSwiftManager.run` и отдельно запускает `MobileSDKService`. Swift-менеджер запускает модуль информации о системе, обходит набор включённых возможностей и вызывает их через общую инфраструктуру. Сервис управляет идентификатором сессии, отправителем и провайдерами данных. Сервис подписывается на внутренние уведомления GIB о запуске и остановке keep-alive и имеет отдельную ветку начальной отправки.
+`GIBMobileSDK.run` checks for required settings, calls `GIBSwiftManager.run`, and starts `MobileSDKService` separately. The Swift manager starts the system-information module, traverses the enabled capability set, and invokes capabilities through shared infrastructure. The service manages the session ID, sender, and data providers. It subscribes to internal GIB notifications for starting and stopping keep-alive and has a separate initial-send branch.
 
-`SecurityCapability` разрешается в ветке 18 фабрики возможностей. Инициализатор Swift-менеджера создаёт исходный набор из ID 0 и 3. Инициализация MyTechno передаёт IDs 7, 3, 2, 0, 10, 1, 8, 5, 11, 12, 9, 14, 13, 15, 4. В других проверенных местах приложение включает 4, 6 и 16. В этих источниках ID 18 отсутствует. Общий запуск SDK поэтому нельзя использовать как доказательство выполнения `SecurityCapability`.
+`SecurityCapability` is resolved by branch 18 of the capability factory. The Swift manager's initializer creates an initial set containing IDs 0 and 3. MyTechno initialization passes IDs 7, 3, 2, 0, 10, 1, 8, 5, 11, 12, 9, 14, 13, 15, and 4. Other examined app locations enable 4, 6, and 16. ID 18 is absent from these sources. General SDK startup therefore does not establish that `SecurityCapability` executes.
 
-## Поверхность API
+## API surface
 
-| Группа | Видимые вызовы и назначение |
+| Group | Visible calls and purpose |
 |---|---|
-| Конфигурация | `setCustomerID:`, `setTargetURL:`, `enableCapability:`, `disableCapability:` |
-| Сессия | `run:`, `stop`, `setSessionListener:`, `setNetworkListener:`, `getDeviceId` |
-| Атрибуты и интеграции | `setCustomEvent:error:`, `setAttribute:error:`, `initAppWebView:`, `getCookies` |
-| Транспорт | `MobileSDKService` принимает словарь Swift и передаёт модели пакетов в `PacketNativeSender` |
+| Configuration | `setCustomerID:`, `setTargetURL:`, `enableCapability:`, `disableCapability:` |
+| Session | `run:`, `stop`, `setSessionListener:`, `setNetworkListener:`, `getDeviceId` |
+| Attributes and integrations | `setCustomEvent:error:`, `setAttribute:error:`, `initAppWebView:`, `getCookies` |
+| Transport | `MobileSDKService` accepts a Swift dictionary and passes packet models to `PacketNativeSender` |
 
-Наличие метода показывает поверхность этой сборки. Использование всех перечисленных методов, порядок фактических сетевых вызовов и активная серверная конфигурация не проверялись.
+The presence of a method establishes the surface of this build. Use of every listed method, the order of actual network calls, and active server configuration were not verified.

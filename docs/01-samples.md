@@ -1,22 +1,22 @@
-# Образцы и версии
+# Samples and versions
 
-| Приложение | Версия GIBMobileSdk из метаданных | Компоновка |
+| App | GIBMobileSdk version from metadata | Linking |
 |---|---|---|
-| MyTechno 2.17.2 (8) | 2.0.0 (1645) | Реализация в `ios_technobank`. Вложенный фреймворк имеет пустую секцию `__text`. |
-| SmartTravelBuddy 1.2 (6) | 2.0.0 (1645) | Реализация в основном образе. Секция `__text` во вложенном фреймворке пуста. |
-| СтатусБанк 1.16.39 | 2.0.0 (1643) | Отдельный фреймворк с кодом. Приложение также вызывает отдельный `IOSSecuritySuite` 1.5.0. |
-| MTbank Moby 1.0.201 | 2.0.0 (1643) | Секция `__text` фреймворка побайтово совпадает со СтатусБанком по SHA‑256. |
-| Neo Bank Asia 1.25.1 | 2.0.0 (1629) | Реализация в основном образе. Секция `__text` во вложенном фреймворке пуста. |
-| Priorbank 3.49.6 | Сборка не установлена | Реализация в основном образе. В составе пакета не найден отдельный `Info.plist` GIB. |
+| MyTechno 2.17.2 (8) | 2.0.0 (1645) | Implementation in `ios_technobank`. The embedded framework has an empty `__text` section. |
+| SmartTravelBuddy 1.2 (6) | 2.0.0 (1645) | Implementation in the main image. The embedded framework's `__text` section is empty. |
+| StatusBank 1.16.39 | 2.0.0 (1643) | Separate framework containing code. The app also invokes the separate `IOSSecuritySuite` 1.5.0. |
+| MTbank Moby 1.0.201 | 2.0.0 (1643) | The framework's `__text` section matches StatusBank byte-for-byte by SHA-256. |
+| Neo Bank Asia 1.25.1 | 2.0.0 (1629) | Implementation in the main image. The embedded framework's `__text` section is empty. |
+| Priorbank 3.49.6 | Build not established | Implementation in the main image. No separate GIB `Info.plist` was found in the package. |
 
-Равенство номера 1645 в метаданных MyTechno и SmartTravelBuddy позволяет сравнивать интеграции. Побайтовое совпадение реализаций в этих двух основных образах не проверялось. Равенство `__text` у СтатусБанка и MTbank Moby относится именно к коду отдельного фреймворка. Политика приложения и остальные секции могут различаться.
+The matching build number 1645 in the MyTechno and SmartTravelBuddy metadata permits an integration comparison. A byte-for-byte match between the implementations in these two main images was not checked. The `__text` match between StatusBank and MTbank Moby concerns the separate framework code specifically. App policy and other sections may differ.
 
-## Идентификация MyTechno
+## MyTechno identification
 
-- Bundle ID `com.technoMobileBelarus`.
-- Основной ARM64 Mach‑O `ios_technobank`, 29 748 432 байта, `cryptid=0`.
-- SHA‑256 основного образа `1ffe36a84b0119f27b2b24babb70d5077d760643d12ddf81a3f2a33f849f9f43`.
-- База загрузки в IDA `0x100000000`.
-- Вложенный `GIBMobileSdk.framework` объявляет Bundle ID `ru.facct.GIBMobileSDK`.
+- Bundle ID: `com.technoMobileBelarus`.
+- Main ARM64 Mach-O: `ios_technobank`, 29,748,432 bytes, `cryptid=0`.
+- Main image SHA-256: `1ffe36a84b0119f27b2b24babb70d5077d760643d12ddf81a3f2a33f849f9f43`.
+- IDA image base: `0x100000000`.
+- The embedded `GIBMobileSdk.framework` declares Bundle ID `ru.facct.GIBMobileSDK`.
 
-SHA‑256 секции `__text` в GIB-фреймворках СтатусБанка и MTbank Moby — `1133d93d8caf4b27cbd4bb16bcac1b9b976988b519d1ed5575036f5aebff6425`, длина 521 040 байт.
+The `__text` section in the GIB frameworks of StatusBank and MTbank Moby has SHA-256 `1133d93d8caf4b27cbd4bb16bcac1b9b976988b519d1ed5575036f5aebff6425` and a length of 521,040 bytes.

@@ -1,38 +1,38 @@
-# Что собирает антифрод MyTechno
+# What MyTechno antifraud collects
 
-MyTechno 2.17.2 (8), ARM64. Этот раздел описывает собственный `ios_technobank.AntifraudManager`. Телеметрия GIBMobileSdk описана отдельно в [карте возможностей SDK](07-capabilities.md).
+MyTechno 2.17.2 (8), ARM64. This section covers the app's own `ios_technobank.AntifraudManager`. GIBMobileSdk telemetry is covered separately in the [SDK capability map](07-capabilities.md).
 
-| Сигнал | Что подтверждено | Что уходит в сетевой слой приложения |
+| Signal | Confirmed | What reaches the app's network layer |
 |---|---|---|
-| Jailbreak и отладчик | Два найденных пути входа вызывают `0x1005F81C8`. Детектор `0x1005F9AE0` даёт общий булев результат. | При срабатывании создаётся событие `Jailbreak`. По одной метке нельзя определить, какой сигнал сработал. |
-| Приложения удалённого доступа | `0x1005F9308` проверяет заданный список URL-схем через `UIApplication.canOpenURL`. `0x1005F82F8` преобразует положительные результаты в список меток. Это наблюдение для заданных схем, из него не следует доступ к полному списку установленных приложений. | При наличии результата метки объединяются в строку и передаются в асинхронную задачу антифрода. Поле `remoteAccessApplications` присутствует в метаданных модели событий. |
-| Время взаимодействия | При активном сборе обработчик `UIViewController.swizzleViewDidAppear:` (`0x100088814`) записывает время появления экранов. Методы менеджера вычисляют среднее и стандартное отклонение интервалов. | В предусмотренных ветках формируются отдельные числовые события. Метки модели `avgTime` и `stDeviation`. |
-| Malware | В `0x1005F8588` есть ветка события `malware`. Её входной предикат `0x1005F95D4` в исследованной сборке возвращает 0. | В этой цепочке отправка события недостижима. Другой вызывающий путь не установлен. |
-| Биометрия | `biometricStatus` присутствует в метаданных модели событий. | Источник значения и достижимый сетевой путь для этого случая не установлены. |
+| Jailbreak and debugger | Two identified login paths call `0x1005F81C8`. Detector `0x1005F9AE0` produces a combined Boolean result. | On a positive result, a `Jailbreak` event is created. The label alone does not identify which signal fired. |
+| Remote-access apps | `0x1005F9308` tests a specified list of URL schemes through `UIApplication.canOpenURL`. `0x1005F82F8` turns positive results into labels. This observes specified schemes; it does not imply access to a complete installed-app list. | If there is a result, labels are joined into a string and passed to an asynchronous antifraud task. The `remoteAccessApplications` field appears in event-model metadata. |
+| Interaction timing | During active collection, `UIViewController.swizzleViewDidAppear:` (`0x100088814`) records screen-appearance times. Manager methods calculate the mean and standard deviation of intervals. | Separate numeric events are formed in designated branches. Model labels are `avgTime` and `stDeviation`. |
+| Malware | `0x1005F8588` contains a `malware` event branch. Its input predicate `0x1005F95D4` returns 0 in the examined build. | Event transmission is unreachable through this chain. Another caller path was not established. |
+| Biometrics | `biometricStatus` appears in event-model metadata. | The value source and reachable network path for this case were not established. |
 
-## Две независимые проверки URL-схем
+## Two independent URL-scheme checks
 
-`Info.plist` этой сборки объявляет 14 схем в `LSApplicationQueriesSchemes`. У собственного антифрода MyTechno есть отдельная таблица из девяти записей. Статически видны четыре вызова ветки проверки приложений: два пути входа, обработчик появления контроллера «Ещё» и обработчик показа контроллера в платёжной навигации. Эти наблюдения описывают места вызова. Они не доказывают, что проверка запускается при каждом посещении экрана.
+This build's `Info.plist` declares 14 schemes in `LSApplicationQueriesSchemes`. MyTechno's own antifraud has a separate table of nine entries. Four calls to the app-check branch are statically visible: two login paths, the “More” controller's appearance handler, and a controller-display handler in payment navigation. These observations identify call sites. They do not prove that the check runs on every visit to a screen.
 
-| Свойство | Антифрод MyTechno | AppsCapability GIB |
+| Property | MyTechno antifraud | GIB `AppsCapability` |
 |---|---|---|
-| Откуда берутся кандидаты | Таблица в коде приложения | Читает `LSApplicationQueriesSchemes` из `NSBundle.main.infoDictionary` |
-| Что измеряется | iOS может обработать заданный URL | iOS может обработать заданный URL |
-| Обработка положительного результата | Преобразование совпадений в метки. Асинхронное событие создаётся при непустом результате. | Добавление успешных значений в набор, построение пакета SDK и передача доступному делегату |
-| Канал передачи | `AntifraudEventRequest` через сетевой слой MyTechno | `GIBPacket` через `MobileSDKService` и очередь GIB |
+| Candidate source | Table in app code | Reads `LSApplicationQueriesSchemes` from `NSBundle.main.infoDictionary` |
+| Measurement | Whether iOS can handle a specified URL | Whether iOS can handle a specified URL |
+| Positive-result handling | Converts matches to labels. Creates an asynchronous event when the result is nonempty. | Adds successful values to a set, builds an SDK packet, and passes it to an available delegate. |
+| Transport channel | `AntifraudEventRequest` through the MyTechno network layer | `GIBPacket` through `MobileSDKService` and the GIB queue |
 
-Результат `canOpenURL` относится к обработчику схемы. Из него нельзя установить, находится ли приложение в активном состоянии, открыт ли сеанс удалённого доступа или кто зарегистрировал схему. Положительный результат в одном канале нельзя автоматически приписывать другому.
+A `canOpenURL` result concerns a scheme handler. It cannot establish whether an app is active, whether a remote-access session is open, or who registered the scheme. A positive result in one channel cannot automatically be attributed to the other.
 
-## Как сигналы сходятся в отправку
+## How signals reach transport
 
-Детекторы и вычисление статистики находятся в коде приложения. Положительный сигнал или нужная ветка статистики создаёт Swift-задачу. Общая цепочка через `0x1005F8808` и `AntifraudEventNetworkService` подготавливает `AntifraudEventRequest` (`0x100064848`) и передаёт его сетевому слою. События MyTechno и пакеты GIB проходят через разные клиентские модели и отправители.
+Detectors and statistics calculations reside in app code. A positive signal or the applicable statistics branch creates a Swift task. The shared chain through `0x1005F8808` and `AntifraudEventNetworkService` prepares an `AntifraudEventRequest` (`0x100064848`) and passes it to the network layer. MyTechno events and GIB packets use different client models and senders.
 
-Статически подтверждены типы данных и места, где клиент формирует события. Состав переданных в конкретной сессии данных, принятие события сервером и влияние на решение об авторизации не наблюдались. Для входа через МСИ в коде видно продолжение авторизации после вызова локальной проверки.
+Static analysis confirms data types and the points where the client forms events. Data actually transmitted in a particular session, server acceptance, and impact on authentication decisions were not observed. In the MSI login path, code visibly continues authentication after the local check is called.
 
-## Якоря в IDA
+## IDA anchors
 
-- `0x1013F7E98` — поля `AntifraudManager`.
-- `0x1013CB87C` — соседние строки с именами случаев модели антифрода.
-- `0x1005F82F8` → `0x1005F9308` — отбор меток по результатам проверки схем.
-- `0x100088814` → `0x1005F8A98` и `0x1005F8C38` — экранное время и формирование числовых событий.
-- `0x1005F8588` → `0x1005F95D4` — условная ветка malware и нулевой результат предиката.
+- `0x1013F7E98` — `AntifraudManager` fields.
+- `0x1013CB87C` — nearby strings naming antifraud model cases.
+- `0x1005F82F8` → `0x1005F9308` — label selection from scheme-check results.
+- `0x100088814` → `0x1005F8A98` and `0x1005F8C38` — screen timing and numeric-event creation.
+- `0x1005F8588` → `0x1005F95D4` — conditional malware branch and zero-valued predicate.

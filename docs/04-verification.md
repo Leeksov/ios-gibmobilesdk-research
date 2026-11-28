@@ -1,38 +1,38 @@
-# Проверка выводов и примеры
+# Verifying conclusions and examples
 
-Все адреса относятся к образу MyTechno с SHA‑256 из [карточки образца](01-samples.md). Это виртуальные адреса IDA, а не смещения в файле.
+All addresses refer to the MyTechno image with the SHA-256 in the [sample record](01-samples.md). They are IDA virtual addresses, not file offsets.
 
-| Что проверить | Якоря в IDA |
+| What to check | IDA anchors |
 |---|---|
-| Вход приложения в SDK | `0x1000834D8` → `0x10067AF80` → задача `0x100682114` → `0x1006437A0` → `0x100B1660C` |
-| Инициализация и запуск Swift-менеджера | `0x100B45ED8` и исходный массив `0x101971038`; `0x100B46808` → `0x100B46628` |
-| Разрешение SecurityCapability | Фабрика `0x100B45768`, ветка 18. Указатель метода `0x101975730` → `0x100B61000` → `0x100B61038` |
-| Проверки GIB | Агрегатор `0x100B61038`, jailbreak `0x100B34968`, отладчик `0x100B2F788`, Swift-метаданные модели `0x10140989C` |
-| Передача пакета GIB | `0x100B46DC0` → делегат `0x100B0D5F8` → `0x100B0C224` → отправитель `0x100B0E5A4` |
-| Вход и антифрод MyTechno | `0x100228AD4` и `0x100614500` → `0x1005F81C8` → детектор `0x1005F9AE0` |
-| Продолжение входа через МСИ | `0x10022869C` вызывает `0x100228AD4`, затем продолжает через login manager |
-| Событие MyTechno | Swift-задача `0x100314560` → `0x1005F8824` → `0x10006482C` → создание `AntifraudEventRequest` в `0x100064848` |
+| App entry into the SDK | `0x1000834D8` → `0x10067AF80` → task `0x100682114` → `0x1006437A0` → `0x100B1660C` |
+| Swift manager initialization and startup | `0x100B45ED8` and initial array `0x101971038`; `0x100B46808` → `0x100B46628` |
+| `SecurityCapability` resolution | Factory `0x100B45768`, branch 18. Method pointer `0x101975730` → `0x100B61000` → `0x100B61038` |
+| GIB checks | Aggregator `0x100B61038`, jailbreak `0x100B34968`, debugger `0x100B2F788`, Swift model metadata `0x10140989C` |
+| GIB packet transfer | `0x100B46DC0` → delegate `0x100B0D5F8` → `0x100B0C224` → sender `0x100B0E5A4` |
+| MyTechno login and antifraud | `0x100228AD4` and `0x100614500` → `0x1005F81C8` → detector `0x1005F9AE0` |
+| MSI login continuation | `0x10022869C` calls `0x100228AD4`, then continues through the login manager |
+| MyTechno event | Swift task `0x100314560` → `0x1005F8824` → `0x10006482C` → `AntifraudEventRequest` creation at `0x100064848` |
 
-## Примеры интерпретации
+## Interpretation examples
 
-Примеры ниже условные. Они описывают ожидаемое ветвление по статике и не изображают реальные сетевые пакеты.
+The examples below are conditional. They describe branching expected from static analysis and do not depict actual network packets.
 
-| Условие | Что следует из кода |
+| Condition | What follows from the code |
 |---|---|
-| MyTechno проходит путь МСИ, локальная проверка возвращает false | Эта ветка не создаёт событие `Jailbreak`. Авторизация идёт своим путём. |
-| Локальная проверка доходит до отладчика и возвращает true | Антифрод получает общую метку `Jailbreak`. Она сама по себе не позволяет установить, что было обнаружено. |
-| SDK запущен, но ID 18 отсутствует в действующем наборе | Сам вызов `run` не активирует эту Swift-возможность через обход набора. |
-| Возможность 18 запущена и делегат доступен | Результаты обрабатывает путь пакета GIB. Получение пакета сервером зависит от выполнения сетевой ветки. |
+| MyTechno takes the MSI path and the local check returns false | This branch does not create a `Jailbreak` event. Authentication continues along its own path. |
+| The local check reaches the debugger test and returns true | Antifraud receives the combined label `Jailbreak`. The label alone does not identify what was detected. |
+| The SDK starts but ID 18 is absent from the active set | The `run` call alone does not activate this Swift capability through set traversal. |
+| Capability 18 runs and a delegate is available | The GIB packet path processes the results. Server receipt depends on execution of the network branch. |
 
-## Что подтверждено
+## What is confirmed
 
-| Утверждение | Уровень |
+| Claim | Evidence level |
 |---|---|
-| Версия 2.0.0 (1645) связана с образцом MyTechno | Метаданные IPA и проверка компоновки |
-| Приложение вызывает SDK при инициализации | Статическая цепочка вызовов, включая Swift-задачу |
-| Swift-детекторы SDK входят в `SecurityCapability` | Декомпиляция и связь через таблицу методов |
-| Найденные пути инициализации не включают возможность 18 | Статический список по умолчанию и аргументы найденных вызовов |
-| Положительный результат собственного детектора доходит до API сетевого слоя | Статическая цепочка после ветвления |
-| Реальное выполнение, получение пакета и серверная блокировка | Не наблюдались |
+| Version 2.0.0 (1645) is associated with the MyTechno sample | IPA metadata and linking check |
+| The app calls the SDK during initialization | Static call chain, including the Swift task |
+| The SDK's Swift detectors belong to `SecurityCapability` | Decompilation and method-table linkage |
+| The identified initialization paths do not enable capability 18 | Static default set and arguments of identified calls |
+| A positive result from the app's own detector reaches the network-layer API | Static chain after branching |
+| Actual execution, packet receipt, and server blocking | Not observed |
 
-Для проверки примеров в IDA начните со строки таблицы, где есть вход в приложение. Посмотрите вызывающую функцию и инструкцию после возврата. Для асинхронного пути откройте целевую функцию из Swift-дескриптора и проследите продолжение до создания модели запроса. Так можно установить, где код продолжает вход, а где передаёт событие сетевому слою.
+To verify the examples in IDA, start with the table row containing the app entry point. Examine the calling function and the instruction after the return. For the asynchronous path, open the target function from the Swift descriptor and trace the continuation to request-model creation. This shows where the code continues login and where it passes an event to the network layer.
